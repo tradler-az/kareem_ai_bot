@@ -1,0 +1,100 @@
+version: "3.9"
+
+# ═══════════════════════════════════════════════════════════════════
+# KAREEM AI — Test Docker Compose
+# Isolated environment for running integration tests
+# ═══════════════════════════════════════════════════════════════════
+
+services:
+
+  # ─── PostgreSQL (Test DB) ──────────────────────────────────────
+  postgres-test:
+    image: pgvector/pgvector:pg16
+    container_name: kareem-postgres-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kareem_test_db
+      POSTGRES_USER: kareem_test
+      POSTGRES_PASSWORD: kareem_test_secret
+    ports:
+      - "5433:5432"
+    volumes:
+      - kareem-postgres-test:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kareem_test -d kareem_test_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis (Test) ───────────────────────────────────────────────
+  redis-test:
+    image: redis:7-alpine
+    container_name: kareem-redis-test
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6380:6379"
+    volumes:
+      - kareem-redis-test:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Qdrant (Test) ─────────────────────────────────────────────
+  qdrant-test:
+    image: qdrant/qdrant:latest
+    container_name: kareem-qdrant-test
+    restart: unless-stopped
+    ports:
+      - "6334:6333"
+      - "6335:6334"
+    volumes:
+      - kareem-qdrant-test:/qdrant/storage
+
+  # ─── Neo4j (Test) ───────────────────────────────────────────────
+  neo4j-test:
+    image: neo4j:5-community
+    container_name: kareem-neo4j-test
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: "neo4j/kareem_test_neo4j"
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_memory_heap_initial__size: 256m
+      NEO4J_dbms_memory_heap_max__size: 512M
+    ports:
+      - "7475:7474"
+      - "7688:7687"
+    volumes:
+      - kareem-neo4j-test:/data
+
+  # ─── MinIO (Test) ───────────────────────────────────────────────
+  minio-test:
+    image: minio/minio:latest
+    container_name: kareem-minio-test
+    restart: unless-stopped
+    command: server /data --console-address ":9002"
+    environment:
+      MINIO_ROOT_USER: kareem_test_minio
+      MINIO_ROOT_PASSWORD: kareem_test_minio_secret
+    ports:
+      - "9002:9000"
+      - "9003:9001"
+    volumes:
+      - kareem-minio-test:/data
+
+# ─── Volumes ────────────────────────────────────────────────────
+volumes:
+  kareem-postgres-test:
+  kareem-redis-test:
+  kareem-qdrant-test:
+  kareem-neo4j-test:
+  kareem-minio-test:
+
+# ─── Networks ────────────────────────────────────────────────────
+networks:
+  default:
+    name: kareem-test-net
+
